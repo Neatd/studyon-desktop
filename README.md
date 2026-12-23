@@ -2,16 +2,23 @@
 
 서버 없이 내 컴퓨터에서 돌아가는 개인 학습 도우미입니다. 자세 교정, 공부 타이머, 플래너, 기록을 한 프로그램에 담았고, 모든 데이터는 이 컴퓨터의 SQLite 파일에만 저장됩니다.
 
-## 지금 들어 있는 기능 (v0.1)
+## 지금 들어 있는 기능 (v0.2)
 
 | 화면 | 기능 |
 | --- | --- |
 | 홈 | 시험 D-day, 오늘·이번 주 공부 시간, 자세 점수, 오늘 할 일, 과목별 주간 목표 |
-| 공부하기 | 뽀모도로(25/5, 50/10)·자유 측정 타이머, 웹캠 자세 교정(MediaPipe), 기준 자세 잡기, 나쁜 자세 알림 |
-| 플래너 | 주간 달력, 날짜별 할 일, 시험 D-day, 과목별 목표 대비 진행 |
+| 공부하기 | 뽀모도로(25/5, 50/10)·자유 측정 타이머, 웹캠 자세 교정(MediaPipe), 기준 자세 잡기, 나쁜 자세 알림, 플래너 할 일과 연결 |
+| 플래너 | 월·주·하루(시간표) 보기, 할 일 상세(시각·예상 시간·우선순위·메모), 반복 일정, 범위 나누기(전공서·기출 분량을 날짜별로), 지난 미완료 옮기기, 할 일에서 바로 공부 시작, 계획 대비 실제 시간 |
 | 기록 | 날짜별 공부 시간 차트, 과목별 비율, 자주 나온 자세 문제, 기록 목록 |
+| 튜터 | 로컬 LLM(llama.cpp + Qwen3) 채팅, 내 PDF·노트를 근거로 답하고 출처 쪽 표시, 문제 만들기·요약·비교표·답안 첨삭 바로가기, 대화 저장 |
 | 설정 | 과목 추가·수정·보관, 자세 인식 모델 선택 |
-| 튜터 | 로컬 LLM 튜터 자리 (다음 단계) |
+
+### 튜터가 동작하는 방식
+
+1. 튜터 화면에서 모델을 처음 한 번 내려받습니다 (기본 Qwen3 4B, 약 2.5GB). 컴퓨터 메모리를 보고 맞는 모델을 추천합니다.
+2. "켜기"를 누르면 앱 안에 들어 있는 `llama-server` 가 이 컴퓨터(127.0.0.1)에서만 열립니다.
+3. 자료(PDF, TXT, MD)를 넣으면 쪽 단위로 잘라 SQLite 에 저장합니다. 질문하면 BM25 검색(한글 2글자 단위)으로 관련 조각 5개를 찾아 함께 보내고, 답에는 `[1]` 처럼 출처 번호가 붙습니다.
+4. 대화와 자료는 모두 이 컴퓨터에만 저장됩니다. 인터넷은 모델을 처음 받을 때만 씁니다.
 
 ## 처음 실행하기 (macOS)
 
@@ -24,7 +31,13 @@
    ```bash
    npm install
    ```
-3. 앱을 실행합니다. 첫 실행은 Rust 빌드 때문에 몇 분 걸립니다.
+3. 튜터용 LLM 실행 파일을 빌드합니다 (처음 한 번, 5~10분). 튜터를 안 쓸 거면 건너뛰어도 됩니다.
+   ```bash
+   brew install cmake
+   npm run llama
+   ```
+   대신 `brew install llama.cpp` 로 설치해 두면 앱이 그것을 찾아 씁니다.
+4. 앱을 실행합니다. 첫 실행은 Rust 빌드 때문에 몇 분 걸립니다.
    ```bash
    npm run app
    ```
@@ -57,6 +70,7 @@ Actions 가 맥(Apple Silicon, Intel)과 윈도우 설치 파일을 만들어 Re
 ### 내 컴퓨터에서 직접
 
 ```bash
+npm run llama     # 처음 한 번 (LLM 실행 파일)
 npm run release
 ```
 
@@ -74,7 +88,8 @@ npm run release
 | --- | --- |
 | `npm run dev` | 브라우저에서 화면만 미리보기 (메모리 DB, 새로고침하면 데이터가 지워짐) |
 | `npm test` | 단위 테스트 (자세 판정, 타이머, 날짜, 통계) |
-| `npm run setup` | 자세 인식 파일을 다시 준비 (모델 다운로드가 실패했을 때) |
+| `npm run setup` | 자세 인식·PDF 글꼴 파일을 다시 준비 (다운로드가 실패했을 때) |
+| `npm run llama` | 튜터용 llama-server 빌드 (`src-tauri/binaries/`) |
 
 ## 구조
 
@@ -83,11 +98,15 @@ src/                  React 화면
   pages/              홈, 공부하기, 플래너, 기록, 튜터, 설정
   features/posture/   자세 인식 (기존 StudyOn 웹 버전에서 이식)
   features/timer/     타이머 상태 (순수 함수)
-  lib/                DB 연결, 데이터 접근, 날짜·통계 유틸
+  features/planner/   월·주·하루 보기, 할 일 편집, 범위 나누기
+  features/tutor/     모델 관리, 자료 목록, 답변 표시
+  lib/                DB, 날짜·통계·계획 계산, 자료 조각내기·검색(BM25), 프롬프트
+src-tauri/src/llm.rs  모델 내려받기, llama-server 실행·종료, 스트리밍 채팅
 src-tauri/            Rust 앱 껍데기
   migrations/         SQLite 스키마
   Info.plist          macOS 카메라 권한 문구
-scripts/setup-assets.mjs   자세 인식 WASM·모델을 public/ 에 준비
+scripts/setup-assets.mjs   자세 인식 WASM·모델, PDF 글꼴 정보를 public/ 에 준비
+scripts/build-llama.sh     llama-server 정적 빌드
 ```
 
 데이터 파일 위치
@@ -97,4 +116,6 @@ scripts/setup-assets.mjs   자세 인식 WASM·모델을 public/ 에 준비
 
 ## 다음 단계
 
-로드맵은 설계 문서를 따릅니다. 다음은 v1.0의 남은 기능인 PDF 기반 로컬 LLM 튜터(llama.cpp)입니다.
+v1.1: 데이터 내보내기·백업, 플래시카드(간격 반복), 오답 노트.
+
+LLM 모델 파일 위치: macOS `~/Library/Application Support/com.seyeon.studyon/models/`, Windows `%APPDATA%\com.seyeon.studyon\models\`

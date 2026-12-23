@@ -33,15 +33,17 @@ async function openTauri(): Promise<Sql> {
 
 /** 브라우저 미리보기용: 마이그레이션 SQL을 그대로 실행한 메모리 DB (새로고침하면 사라짐) */
 async function openMemory(): Promise<Sql> {
-  const [{ default: initSqlJs }, { default: wasmUrl }, { default: init }] = await Promise.all([
+  const [{ default: initSqlJs }, { default: wasmUrl }, { default: m1 }, { default: m2 }] = await Promise.all([
     import('sql.js'),
     import('sql.js/dist/sql-wasm.wasm?url'),
     import('../../src-tauri/migrations/001_init.sql?raw'),
+    import('../../src-tauri/migrations/002_planner_tutor.sql?raw'),
   ])
   const SQL = await initSqlJs({ locateFile: () => wasmUrl })
   const db = new SQL.Database()
   db.exec('PRAGMA foreign_keys = ON')
-  db.exec(init)
+  db.exec(m1)
+  db.exec(m2)
   const bind = (p: Params) => Object.fromEntries(p.map((v, i) => [`$${i + 1}`, v]))
   return {
     select: async <T,>(q: string, p: Params = []) => {

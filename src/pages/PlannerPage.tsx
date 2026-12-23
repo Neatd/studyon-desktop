@@ -1,144 +1,210 @@
-import { useState, type FormEvent } from 'react'
-import { Bar, Button, Card, Dot, Empty, Input, Select } from '../components/ui'
+import { useMemo, useState, type FormEvent } from 'react'
+import { Bar, Button, Card, Dot, Empty, Input } from '../components/ui'
 import { PageHeader } from '../components/PageHeader'
+import { Segmented } from '../components/Segmented'
+import { confirmDialog } from '../components/Modal'
 import clsx from '../components/clsx'
+import { DayView } from '../features/planner/DayView'
+import { MonthView } from '../features/planner/MonthView'
+import { RangeSplitter } from '../features/planner/RangeSplitter'
+import { TaskEditor, type Draft } from '../features/planner/TaskEditor'
+import { TaskItem } from '../features/planner/TaskItem'
+import { WeekView } from '../features/planner/WeekView'
+import type { PlannerData } from '../features/planner/shared'
 import { useData, useNow } from '../lib/hooks'
-import { addExam, addTask, deleteExam, deleteTask, listExams, listSessions, listSubjects, listTasks, setTaskDone } from '../lib/repo'
+import { monthGrid } from '../lib/plan'
+import {
+  addExam,
+  deleteExam,
+  listExams,
+  listOverdue,
+  listSessions,
+  listSubjects,
+  listTasks,
+  moveTasks,
+  studiedByTask,
+  type Task,
+} from '../lib/repo'
 import { secondsBySubject } from '../lib/stats'
-import { addDays, daysUntil, ddayLabel, formatDuration, startOfWeek, toDateKey, weekdayLabel } from '../lib/time'
+import { addDays, daysUntil, ddayLabel, formatDateKo, formatDuration, parseDateKey, startOfWeek, toDateKey } from '../lib/time'
+
+type View = 'month' | 'week' | 'day'
 
 export function PlannerPage() {
   const now = useNow()
   const todayKey = toDateKey(now)
-  const [weekOffset, setWeekOffset] = useState(0)
+  const [view, setView] = useState<View>('week')
   const [selected, setSelected] = useState(todayKey)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [splitting, setSplitting] = useState(false)
+  const cursor = parseDateKey(selected)
 
-  const monday = addDays(startOfWeek(now), weekOffset * 7)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
-  const from = toDateKey(monday)
-  const to = toDateKey(addDays(monday, 7))
+  // 보기마다 불러올 날짜 범위
+  const range = useMemo(() => {
+    if (view === 'month') {
+      const g = monthGrid(cursor.getFullYear(), cursor.getMonth())
+      return { from: toDateKey(g[0]), to: toDateKey(addDays(g[41], 1)) }
+    }
+    if (view === 'week') {
+      const m = startOfWeek(cursor)
+      return { from: toDateKey(m), to: toDateKey(addDays(m, 7)) }
+    }
+    return { from: selected, to: toDateKey(addDays(cursor, 1)) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, selected])
+
+  // 오른쪽 요약은 항상 선택한 날이 속한 주 기준
+  const weekFrom = toDateKey(startOfWeek(cursor))
+  const weekTo = toDateKey(addDays(startOfWeek(cursor), 7))
+  const loadFrom = range.from < weekFrom ? range.from : weekFrom
+  const loadTo = range.to > weekTo ? range.to : weekTo
 
   const subjects = useData(() => listSubjects(), [], [])
-  const tasks = useData(() => listTasks(from, to), [from], [])
-  const sessions = useData(() => listSessions(from, to), [from], [])
+  const tasks = useData(() => listTasks(loadFrom, loadTo), [loadFrom, loadTo], [])
+  const sessions = useData(() => listSessions(loadFrom, loadTo), [loadFrom, loadTo], [])
+  const byTask = useData(() => studiedByTask(loadFrom, loadTo), [loadFrom, loadTo], new Map<number, number>())
   const exams = useData(listExams, [], [])
-  const bySubject = secondsBySubject(sessions)
+  const overdue = useData(() => listOverdue(todayKey), [todayKey], [])
+
+  const data: PlannerData = useMemo(() => {
+    const studiedByDay = new Map<string, number>()
+    for (const s of sessions) {
+      const k = s.started_at.slice(0, 10)
+      studiedByDay.set(k, (studiedByDay.get(k) ?? 0) + s.focus_sec)
+    }
+    const examsByDay = new Map<string, string[]>()
+    for (const e of exams) examsByDay.set(e.date, [...(examsByDay.get(e.date) ?? []), e.name])
+    return { tasks, subjects, studiedByDay, studiedByTask: byTask, examsByDay }
+  }, [tasks, subjects, sessions, byTask, exams])
+
+  const move = (dir: number) => {
+    const d = view === 'month' ? new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1) : addDays(cursor, view === 'week' ? dir * 7 : dir)
+    setSelected(toDateKey(d))
+  }
+  const title =
+    view === 'month'
+      ? `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`
+      : view === 'week'
+        ? (() => {
+            const m = startOfWeek(cursor)
+            const s = addDays(m, 6)
+            return `${m.getMonth() + 1}월 ${m.getDate()}일 – ${s.getMonth() + 1}월 ${s.getDate()}일`
+          })()
+        : formatDateKo(cursor)
 
   const dayTasks = tasks.filter((t) => t.date === selected)
-  const moveWeek = (d: number) => {
-    const next = weekOffset + d
-    setWeekOffset(next)
-    setSelected(toDateKey(addDays(startOfWeek(now), next * 7)))
+  const weekTasks = tasks.filter((t) => t.date >= weekFrom && t.date < weekTo)
+  const weekDone = weekTasks.filter((t) => t.done).length
+  const weekPlanned = weekTasks.reduce((a, t) => a + t.duration_min * 60, 0)
+  const weekSessions = sessions.filter((s) => s.started_at >= weekFrom && s.started_at < weekTo)
+  const weekStudied = weekSessions.reduce((a, s) => a + s.focus_sec, 0)
+  const bySubject = secondsBySubject(weekSessions)
+
+  const carryOver = async () => {
+    if (await confirmDialog(`지난 미완료 할 일 ${overdue.length}개를 오늘로 옮길까요?`, { ok: '오늘로 옮기기' })) {
+      await moveTasks(
+        overdue.map((t) => t.id),
+        todayKey,
+      )
+    }
   }
+
+  const edit = (t: Task) => setDraft({ task: t, date: t.date })
+  const add = (date: string, time?: string) => setDraft({ date, start_time: time ?? null })
 
   return (
     <>
-      <PageHeader title="플래너" desc="시험일을 정하고, 날짜별로 할 일을 적어 두세요." />
+      <PageHeader
+        title="플래너"
+        desc="월·주·하루 단위로 계획하고, 할 일에서 바로 공부를 시작하세요."
+        action={
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setSplitting(true)}>
+              범위 나누기
+            </Button>
+            <Button onClick={() => add(selected)}>+ 할 일</Button>
+          </div>
+        }
+      />
 
-      <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-4">
-        <div className="flex flex-col gap-4">
-          <Card
-            title={`${monday.getMonth() + 1}월 ${monday.getDate()}일 주`}
-            action={
-              <div className="flex gap-1">
-                <Button variant="ghost" onClick={() => moveWeek(-1)}>‹ 이전</Button>
-                <Button variant="ghost" onClick={() => { setWeekOffset(0); setSelected(todayKey) }}>이번 주</Button>
-                <Button variant="ghost" onClick={() => moveWeek(1)}>다음 ›</Button>
-              </div>
-            }
-          >
-            <div className="grid grid-cols-7 gap-1.5">
-              {days.map((d) => {
-                const key = toDateKey(d)
-                const list = tasks.filter((t) => t.date === key)
-                const done = list.filter((t) => t.done).length
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setSelected(key)}
-                    className={clsx(
-                      'flex flex-col items-center rounded-xl border py-2.5 text-sm transition-colors',
-                      key === selected ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50',
-                    )}
-                  >
-                    <span className={clsx('text-xs', d.getDay() === 0 ? 'text-rose-500' : d.getDay() === 6 ? 'text-sky-600' : 'text-slate-500')}>{weekdayLabel(d)}</span>
-                    <span className={clsx('mt-0.5 font-semibold', key === todayKey ? 'text-indigo-600' : 'text-slate-800')}>{d.getDate()}</span>
-                    <span className="mt-1 h-4 text-[11px] text-slate-400">{list.length > 0 ? `${done}/${list.length}` : ''}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </Card>
-
-          <Card title={`${Number(selected.slice(5, 7))}월 ${Number(selected.slice(8))}일 할 일`}>
-            <TaskForm date={selected} subjects={subjects} />
-            {dayTasks.length === 0 ? (
-              <Empty>아직 할 일이 없어요.</Empty>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {dayTasks.map((t) => {
-                  const subject = subjects.find((s) => s.id === t.subject_id)
-                  return (
-                    <li key={t.id} className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                      <input type="checkbox" className="size-4 accent-indigo-600" checked={!!t.done} onChange={(e) => setTaskDone(t.id, e.target.checked)} />
-                      <span className={t.done ? 'text-slate-400 line-through' : 'text-slate-800'}>{t.title}</span>
-                      {subject && (
-                        <span className="ml-auto flex items-center gap-1.5 text-xs text-slate-500">
-                          <Dot color={subject.color} />
-                          {subject.name}
-                        </span>
-                      )}
-                      <button type="button" className={clsx('text-xs text-slate-400 opacity-0 hover:text-rose-600 group-hover:opacity-100', !subject && 'ml-auto')} onClick={() => deleteTask(t.id)}>
-                        삭제
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </Card>
+      {overdue.length > 0 && (
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm">
+          <span className="text-amber-800">
+            지난 날짜에 끝내지 못한 할 일이 <b>{overdue.length}개</b> 있어요.
+          </span>
+          <Button variant="secondary" onClick={carryOver}>
+            오늘로 옮기기
+          </Button>
         </div>
+      )}
+
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] gap-4">
+        <Card>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" onClick={() => move(-1)} aria-label="이전">
+                ‹
+              </Button>
+              <h2 className="min-w-44 text-center text-[15px] font-semibold text-slate-800">{title}</h2>
+              <Button variant="ghost" onClick={() => move(1)} aria-label="다음">
+                ›
+              </Button>
+              <Button variant="ghost" onClick={() => setSelected(todayKey)}>
+                오늘
+              </Button>
+            </div>
+            <Segmented<View>
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'month', label: '월' },
+                { value: 'week', label: '주' },
+                { value: 'day', label: '하루' },
+              ]}
+            />
+          </div>
+
+          {view === 'month' && <MonthView cursor={cursor} todayKey={todayKey} selected={selected} onSelect={setSelected} onAdd={add} data={data} />}
+          {view === 'week' && <WeekView monday={startOfWeek(cursor)} todayKey={todayKey} selected={selected} onSelect={setSelected} onAdd={add} onEdit={edit} data={data} />}
+          {view === 'day' && <DayView dateKey={selected} isToday={selected === todayKey} onAdd={add} onEdit={edit} data={data} />}
+        </Card>
 
         <div className="flex flex-col gap-4">
-          <Card title="시험 D-day">
-            <ExamForm />
-            {exams.length === 0 ? (
-              <Empty>예: 2028학년도 정보·컴퓨터 임용 1차</Empty>
+          <Card title={formatDateKo(cursor)} action={<span className="text-xs text-slate-500">{dayTasks.filter((t) => t.done).length}/{dayTasks.length}</span>}>
+            {dayTasks.length === 0 ? (
+              <Empty>
+                할 일이 없어요.{' '}
+                <button type="button" className="font-medium text-indigo-600" onClick={() => add(selected)}>
+                  추가하기
+                </button>
+              </Empty>
             ) : (
-              <ul className="flex flex-col gap-1">
-                {exams.map((e) => {
-                  const d = daysUntil(e.date, now)
-                  return (
-                    <li key={e.id} className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                      <span className={clsx('w-16 font-bold tabular-nums', d < 0 ? 'text-slate-400' : 'text-indigo-600')}>{ddayLabel(d)}</span>
-                      <span className="flex-1 text-sm text-slate-800">
-                        {e.name}
-                        <span className="ml-2 text-xs text-slate-400">{e.date}</span>
-                      </span>
-                      <button type="button" className="text-xs text-slate-400 opacity-0 hover:text-rose-600 group-hover:opacity-100" onClick={() => deleteExam(e.id)}>
-                        삭제
-                      </button>
-                    </li>
-                  )
-                })}
+              <ul className="flex flex-col gap-2">
+                {dayTasks.map((t) => (
+                  <TaskItem key={t.id} task={t} subjects={subjects} studiedSec={byTask.get(t.id) ?? 0} onEdit={() => edit(t)} />
+                ))}
               </ul>
             )}
           </Card>
 
-          <Card title="이 주의 과목별 목표">
-            <ul className="flex flex-col gap-3.5">
+          <Card title="이 주 요약">
+            <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+              <Mini label="완료" value={weekTasks.length ? `${Math.round((weekDone / weekTasks.length) * 100)}%` : '—'} />
+              <Mini label="계획" value={formatDuration(weekPlanned)} />
+              <Mini label="실제" value={formatDuration(weekStudied)} />
+            </div>
+            <ul className="flex flex-col gap-3">
               {subjects.map((s) => {
                 const sec = bySubject.get(s.id) ?? 0
                 const goal = s.weekly_goal_min * 60
                 return (
                   <li key={s.id}>
-                    <div className="mb-1.5 flex justify-between text-sm">
-                      <span className="flex items-center gap-2 text-slate-700">
+                    <div className="mb-1 flex justify-between text-xs">
+                      <span className="flex items-center gap-1.5 text-slate-700">
                         <Dot color={s.color} />
                         {s.name}
                       </span>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-slate-500">
                         {formatDuration(sec)}
                         {goal > 0 && ` / ${formatDuration(goal)}`}
                       </span>
@@ -148,38 +214,51 @@ export function PlannerPage() {
                 )
               })}
             </ul>
-            <p className="mt-4 text-xs text-slate-400">목표 시간은 설정 › 과목에서 바꿀 수 있어요.</p>
+          </Card>
+
+          <Card title="시험 D-day">
+            <ExamForm />
+            {exams.length === 0 ? (
+              <Empty>예: 2028학년도 정보·컴퓨터 임용 1차</Empty>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {exams.map((e) => {
+                  const d = daysUntil(e.date, now)
+                  return (
+                    <li key={e.id} className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-slate-50">
+                      <span className={clsx('w-14 shrink-0 text-sm font-bold tabular-nums', d < 0 ? 'text-slate-400' : 'text-indigo-600')}>{ddayLabel(d)}</span>
+                      <button type="button" className="min-w-0 flex-1 text-left text-sm text-slate-800" onClick={() => setSelected(e.date)}>
+                        <span className="block truncate">{e.name}</span>
+                        <span className="text-xs text-slate-400">{e.date}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs text-slate-400 opacity-0 hover:text-rose-600 group-hover:opacity-100"
+                        onClick={async () => (await confirmDialog(`"${e.name}" 을(를) 지울까요?`, { ok: '삭제', danger: true })) && deleteExam(e.id)}
+                      >
+                        삭제
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </Card>
         </div>
       </div>
+
+      {draft && <TaskEditor key={draft.task?.id ?? `${draft.date}-${draft.start_time}`} draft={draft} subjects={subjects} onClose={() => setDraft(null)} />}
+      {splitting && <RangeSplitter subjects={subjects} startKey={selected < todayKey ? todayKey : selected} onClose={() => setSplitting(false)} />}
     </>
   )
 }
 
-function TaskForm({ date, subjects }: { date: string; subjects: { id: number; name: string }[] }) {
-  const [title, setTitle] = useState('')
-  const [subjectId, setSubjectId] = useState('')
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) return
-    await addTask(date, title.trim(), subjectId ? Number(subjectId) : null)
-    setTitle('')
-  }
+function Mini({ label, value }: { label: string; value: string }) {
   return (
-    <form onSubmit={submit} className="mb-3 flex gap-2">
-      <Input className="flex-1" placeholder="할 일 (예: 운영체제 교착상태 기출 3문제)" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <Select className="w-40" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-        <option value="">과목 없음</option>
-        {subjects.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </Select>
-      <Button type="submit" disabled={!title.trim()}>
-        추가
-      </Button>
-    </form>
+    <div className="rounded-lg bg-slate-50 py-2">
+      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-sm font-semibold text-slate-800">{value}</div>
+    </div>
   )
 }
 
@@ -194,12 +273,14 @@ function ExamForm() {
     setDate('')
   }
   return (
-    <form onSubmit={submit} className="mb-3 flex gap-2">
-      <Input className="min-w-0 flex-1" placeholder="시험 이름" value={name} onChange={(e) => setName(e.target.value)} />
-      <Input type="date" className="w-36" value={date} onChange={(e) => setDate(e.target.value)} />
-      <Button type="submit" disabled={!name.trim() || !date}>
-        추가
-      </Button>
+    <form onSubmit={submit} className="mb-3 flex flex-col gap-2">
+      <Input placeholder="시험 이름" value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="flex gap-2">
+        <Input type="date" className="min-w-0 flex-1" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Button type="submit" disabled={!name.trim() || !date}>
+          추가
+        </Button>
+      </div>
     </form>
   )
 }

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import clsx from './components/clsx'
 import { Toaster } from './components/toast'
+import { ConfirmHost } from './components/Modal'
+import { START_STUDY } from './lib/studyBus'
 import { HomePage } from './pages/HomePage'
 import { StudyPage } from './pages/StudyPage'
 import { PlannerPage } from './pages/PlannerPage'
@@ -22,6 +24,13 @@ const MENU: { key: PageKey; label: string; icon: string }[] = [
 
 export default function App() {
   const [page, setPage] = useState<PageKey>('home')
+
+  // 플래너에서 "공부 시작"을 누르면 공부하기 화면으로
+  useEffect(() => {
+    const go = () => setPage('study')
+    window.addEventListener(START_STUDY, go)
+    return () => window.removeEventListener(START_STUDY, go)
+  }, [])
 
   return (
     <div className="flex h-full">
@@ -66,6 +75,7 @@ export default function App() {
         </div>
       </main>
       <Toaster />
+      <ConfirmHost />
     </div>
   )
 }

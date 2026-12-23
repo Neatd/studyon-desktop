@@ -25,6 +25,15 @@ if (existsSync(wasmSrc)) {
   console.warn('[setup] node_modules 에 @mediapipe/tasks-vision 이 없습니다. npm install 을 먼저 실행하세요.')
 }
 
+// PDF 글자 추출용: 한글 CID 폰트 PDF 는 cMap 이 있어야 읽힌다
+const pdfjsSrc = join(root, 'node_modules/pdfjs-dist')
+if (existsSync(pdfjsSrc)) {
+  for (const dir of ['cmaps', 'standard_fonts']) {
+    cpSync(join(pdfjsSrc, dir), join(root, 'public/pdfjs', dir), { recursive: true })
+  }
+  console.log('[setup] PDF 글꼴 정보 복사 완료')
+}
+
 mkdirSync(modelDir, { recursive: true })
 for (const [name, url] of Object.entries(MODELS)) {
   const dst = join(modelDir, name)

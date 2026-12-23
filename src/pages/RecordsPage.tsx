@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { confirmDialog } from '../components/Modal'
 import { Card, Dot, Empty, Select, Stat } from '../components/ui'
 import { PageHeader } from '../components/PageHeader'
 import { ISSUE_LABELS, type PostureIssue } from '../features/posture/postureRules'
@@ -146,8 +147,8 @@ export function RecordsPage() {
                       <button
                         type="button"
                         className="text-xs text-slate-400 opacity-0 hover:text-rose-600 group-hover:opacity-100"
-                        onClick={() => {
-                          if (window.confirm('이 기록을 지울까요? 되돌릴 수 없어요.')) deleteSession(s.id)
+                        onClick={async () => {
+                          if (await confirmDialog('이 기록을 지울까요? 되돌릴 수 없어요.', { ok: '삭제', danger: true })) deleteSession(s.id)
                         }}
                       >
                         삭제

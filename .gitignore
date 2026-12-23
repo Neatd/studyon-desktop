@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 public/mediapipe/
 public/models/
+public/pdfjs/
+vendor/
+src-tauri/binaries/

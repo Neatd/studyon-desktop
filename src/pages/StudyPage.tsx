@@ -11,7 +11,9 @@ import { usePostureDetector, type PoseModelChoice } from '../features/posture/us
 import * as T from '../features/timer/timer'
 import { useData } from '../lib/hooks'
 import { notify } from '../lib/notify'
-import { getSetting, listSubjects, saveSession } from '../lib/repo'
+import { getSetting, listSubjects, saveSession, setTaskDone } from '../lib/repo'
+import { START_STUDY, type StartStudy } from '../lib/studyBus'
+import { confirmDialog } from '../components/Modal'
 import { formatClock, formatDuration, toDateTime } from '../lib/time'
 
 const PRESETS: Record<string, { mode: T.TimerMode; cfg: T.TimerConfig; label: string }> = {
@@ -29,6 +31,24 @@ export function StudyPage() {
   const [timer, setTimer] = useState(() => T.initialTimer(mode))
   const [now, setNow] = useState(() => Date.now())
   const started = timer.startedAt !== null
+
+  // 플래너에서 넘어온 할 일 (아직 시작 전일 때만 바꾼다)
+  const [linked, setLinked] = useState<StartStudy | null>(null)
+  const startedRef = useRef(started)
+  startedRef.current = started
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<StartStudy>).detail
+      if (startedRef.current) {
+        toast('진행 중인 공부를 먼저 종료해 주세요')
+        return
+      }
+      setLinked(d)
+      if (d.subjectId !== null) setSubjectId(d.subjectId)
+    }
+    window.addEventListener(START_STUDY, on)
+    return () => window.removeEventListener(START_STUDY, on)
+  }, [])
 
   // 과목 목록이 처음 들어오면 첫 과목을 고른다
   useEffect(() => {
@@ -89,9 +109,15 @@ export function StudyPage() {
       posture_score: stats?.score ?? null,
       posture_warnings: stats?.warnings ?? 0,
       issue_counts: JSON.stringify(stats?.issueCounts ?? {}),
-      memo: '',
+      memo: linked?.title ?? '',
+      task_id: linked?.taskId ?? null,
     })
     toast(`${formatDuration(sec)} 기록했어요`)
+    if (linked) {
+      const task = linked
+      setLinked(null)
+      if (await confirmDialog(`"${task.title}" 을(를) 완료로 표시할까요?`, { ok: '완료' })) await setTaskDone(task.taskId, true)
+    }
   }
 
   const changePreset = (key: string) => {
@@ -126,6 +152,15 @@ export function StudyPage() {
               ))}
             </Select>
           </div>
+
+          {linked && (
+            <div className="mt-3 flex items-center justify-between rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
+              <span className="truncate">할 일: {linked.title}</span>
+              <button type="button" className="ml-2 shrink-0 text-indigo-400 hover:text-indigo-700" onClick={() => setLinked(null)} disabled={started} aria-label="연결 해제">
+                ×
+              </button>
+            </div>
+          )}
 
           <div className="my-8 flex flex-col items-center">
             <div className={clsx('mb-2 rounded-full px-3 py-1 text-xs font-semibold', isBreak ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700')}>

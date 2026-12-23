@@ -1,11 +1,14 @@
 name: Release
 
-# v0.1.0 같은 태그를 push 하면 맥(Apple Silicon, Intel)과 윈도우 설치 파일을 만들어
+# v0.2.0 같은 태그를 push 하면 맥(Apple Silicon, Intel)과 윈도우 설치 파일을 만들어
 # GitHub Releases 에 초안으로 올린다. 초안을 확인하고 "Publish release" 를 누르면 공개된다.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+
+env:
+  LLAMA_TAG: b13639
 
 jobs:
   build:
@@ -16,16 +19,19 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
+            target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin
           - platform: macos-latest
+            target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin
           - platform: windows-latest
+            target: x86_64-pc-windows-msvc
             args: ''
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -38,7 +44,18 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
-      # postinstall 이 자세 인식 WASM 복사와 모델 다운로드까지 한다
+      # 튜터용 LLM 실행 파일 (llama.cpp). 버전이 같으면 캐시를 쓴다
+      - uses: actions/cache@v4
+        id: llama
+        with:
+          path: src-tauri/binaries
+          key: llama-server-${{ env.LLAMA_TAG }}-${{ matrix.target }}-v1
+
+      - if: steps.llama.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/build-llama.sh ${{ matrix.target }}
+
+      # postinstall 이 자세 인식 WASM, PDF 글꼴 정보 복사와 모델 다운로드까지 한다
       - run: npm ci
 
       - run: npm test
@@ -57,4 +74,4 @@ jobs:
             서명하지 않은 앱이라 처음 열 때 경고가 뜹니다. 설치 방법은 README 를 보세요.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} --config src-tauri/tauri.llm.conf.json
