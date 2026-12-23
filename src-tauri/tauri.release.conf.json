@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/llama-server"],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/Neatd/studyon-desktop/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

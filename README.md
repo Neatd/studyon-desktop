@@ -2,7 +2,7 @@
 
 서버 없이 내 컴퓨터에서 돌아가는 개인 학습 도우미입니다. 자세 교정, 공부 타이머, 플래너, 기록을 한 프로그램에 담았고, 모든 데이터는 이 컴퓨터의 SQLite 파일에만 저장됩니다.
 
-## 지금 들어 있는 기능 (v0.3)
+## 지금 들어 있는 기능 (v0.4)
 
 | 화면 | 기능 |
 | --- | --- |
@@ -12,7 +12,7 @@
 | 복습 | 플래시카드 간격 반복(다시·어려움·알맞음·쉬움, 키보드 1~4), 카드 관리, 오답 노트(내 답·정답·해설·틀린 이유), 오답→카드, 오답→튜터에게 묻기 |
 | 기록 | 날짜별 공부 시간 차트, 과목별 비율, 자주 나온 자세 문제, 기록 목록 |
 | 튜터 | 로컬 LLM(llama.cpp + Qwen3) 채팅, 내 PDF·노트를 근거로 답하고 출처 쪽 표시, 문제 만들기·요약·비교표·답안 첨삭 바로가기, 대화 저장, 답에서 카드 뽑기·오답 노트 저장 |
-| 설정 | 과목 추가·수정·보관, 자세 인식 모델 선택, 백업(주 1회 자동, 최근 8개 보관)·복원, 파일로 내보내기·가져오기 |
+| 설정 | 과목 추가·수정·보관, 자세 인식 모델 선택, 자동 업데이트, 백업(주 1회 자동, 최근 8개 보관)·복원, 파일로 내보내기·가져오기 |
 
 ### 튜터가 동작하는 방식
 
@@ -77,6 +77,29 @@ npm run release
 
 지금 쓰는 운영체제용 설치 파일만 만들어집니다 (맥: `src-tauri/target/release/bundle/dmg/`, 윈도우: `src-tauri/target/release/bundle/nsis/`).
 
+### 자동 업데이트 (v0.4.0 부터)
+
+앱은 켤 때마다 GitHub Releases 의 최신 버전을 확인하고, 새 버전이 있으면 오른쪽 아래에 알려 줍니다. "지금 업데이트"를 누르면 데이터를 백업한 뒤 받아서 설치하고 다시 엽니다.
+초안(Draft) 상태의 릴리스는 전달되지 않아요. 확인한 뒤 **Publish release** 를 눌러야 사용자에게 업데이트가 갑니다.
+
+업데이트 파일은 서명해야 하고, 서명 키는 처음 한 번만 만듭니다.
+
+```bash
+# 1) 키 만들기: 비밀번호를 정하라고 나오면 정하고 꼭 기억해 두세요
+npx tauri signer generate -w ~/.tauri/studyon.key
+
+# 2) 공개 키를 설정 파일에 넣기 (저장소에 커밋해도 되는 키)
+npm run updater:key
+
+# 3) 비밀 키와 비밀번호를 GitHub Secrets 에 등록 (저장소에는 절대 넣지 않기)
+#    GitHub 저장소 › Settings › Secrets and variables › Actions › New repository secret
+#    TAURI_SIGNING_PRIVATE_KEY          = ~/.tauri/studyon.key 파일 내용 전체
+#    TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 1) 에서 정한 비밀번호
+```
+
+비밀 키나 비밀번호를 잃어버리면 기존 사용자에게 업데이트를 보낼 수 없어요. `~/.tauri/studyon.key` 를 안전한 곳에 따로 백업해 두세요.
+내 컴퓨터에서 `npm run release` 할 때도 같은 두 값을 환경 변수로 넣어야 합니다.
+
 ### 서명하지 않은 앱 열기
 
 - **macOS**: 앱은 애드혹 서명만 되어 있어요. 처음 열 때 "확인할 수 없음" 경고가 뜨면 시스템 설정 › 개인정보 보호 및 보안 맨 아래의 "그래도 열기"를 누르세요.
@@ -91,6 +114,7 @@ npm run release
 | `npm test` | 단위 테스트 (자세 판정, 타이머, 날짜, 통계) |
 | `npm run setup` | 자세 인식·PDF 글꼴 파일을 다시 준비 (다운로드가 실패했을 때) |
 | `npm run llama` | 튜터용 llama-server 빌드 (`src-tauri/binaries/`) |
+| `npm run updater:key` | 업데이트 서명 공개 키를 설정 파일에 넣기 |
 
 ## 구조
 
@@ -119,7 +143,6 @@ scripts/build-llama.sh     llama-server 정적 빌드
 
 ## 다음 단계
 
-- 자동 업데이트 (Tauri 업데이터, GitHub Releases)
 - 모바일 앱 검토
 
 백업 위치: macOS `~/Library/Application Support/com.seyeon.studyon/backups/`, Windows `%APPDATA%\com.seyeon.studyon\backups\`

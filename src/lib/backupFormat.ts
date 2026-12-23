@@ -71,7 +71,7 @@ export function insertStatements(table: string, cols: string[], rows: Row[], per
 }
 
 /** 2026-12-23 13:05 → studyon-auto-20261223-1305.json */
-export function backupName(kind: 'auto' | 'manual' | 'before-restore', d: Date): string {
+export function backupName(kind: 'auto' | 'manual' | 'before-restore' | 'before-update', d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `studyon-${kind}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`
 }

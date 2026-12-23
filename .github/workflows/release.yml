@@ -45,7 +45,7 @@ jobs:
           workspaces: './src-tauri -> target'
 
       # 튜터용 LLM 실행 파일 (llama.cpp). 버전이 같으면 캐시를 쓴다
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         id: llama
         with:
           path: src-tauri/binaries
@@ -63,6 +63,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 자동 업데이트 파일 서명 (README 의 "자동 업데이트" 참고)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'StudyOn ${{ github.ref_name }}'
@@ -72,6 +75,7 @@ jobs:
             - Windows: `*_x64-setup.exe`
 
             서명하지 않은 앱이라 처음 열 때 경고가 뜹니다. 설치 방법은 README 를 보세요.
+            v0.4.0 부터는 앱이 새 버전을 스스로 확인하고 업데이트합니다. 초안을 "Publish release" 해야 사용자에게 전달돼요.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }} --config src-tauri/tauri.llm.conf.json
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

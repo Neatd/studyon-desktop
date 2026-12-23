@@ -30,6 +30,18 @@ fn migrations() -> Vec<Migration> {
     ]
 }
 
+/// 이 빌드에 자동 업데이트가 켜져 있는지 (화면에서 버튼을 보여 줄지 정할 때)
+#[tauri::command]
+fn updater_enabled(app: tauri::AppHandle) -> bool {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .is_some_and(|k| !k.trim().is_empty())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -40,6 +52,25 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            // 자동 업데이트: 공개 키가 설정된 배포판에서만 켠다 (개발 중에는 꺼 둠)
+            #[cfg(desktop)]
+            {
+                let has_key = app
+                    .config()
+                    .plugins
+                    .0
+                    .get("updater")
+                    .and_then(|u| u.get("pubkey"))
+                    .and_then(|k| k.as_str())
+                    .is_some_and(|k| !k.trim().is_empty());
+                if has_key {
+                    app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                }
+            }
+            Ok(())
+        })
         .manage(llm::LlmState::default())
         .invoke_handler(tauri::generate_handler![
             llm::llm_info,
@@ -58,6 +89,7 @@ pub fn run() {
             backup::backup_delete,
             backup::export_write,
             backup::import_read,
+            updater_enabled,
         ])
         .build(tauri::generate_context!())
         .expect("StudyOn 실행 중 오류가 발생했습니다")

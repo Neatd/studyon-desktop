@@ -9,6 +9,8 @@ import { confirmDialog } from '../components/Modal'
 import { backupLocation, deleteBackup, exportToFile, listBackups, pickImportFile, readBackup, restore, saveBackup, type BackupEntry } from '../lib/backup'
 import { summarize, type BackupFile } from '../lib/backupFormat'
 import { formatBytes } from '../lib/llm'
+import { CHECK_UPDATE } from '../components/UpdateNotice'
+import { currentVersion, updaterEnabled } from '../lib/updater'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#ec4899', '#64748b']
 const COLOR_NAMES = ['남색', '하늘', '초록', '주황', '빨강', '보라', '분홍', '회색']
@@ -48,6 +50,7 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        <UpdateCard />
         <DataCard dataDir={dataDir} />
       </div>
     </>
@@ -108,7 +111,7 @@ function NewSubject() {
   )
 }
 
-const KIND: Record<string, string> = { auto: '자동', manual: '직접', 'before-restore': '복원 직전' }
+const KIND: Record<string, string> = { auto: '자동', manual: '직접', 'before-restore': '복원 직전', 'before-update': '업데이트 직전' }
 
 function DataCard({ dataDir }: { dataDir: string | null }) {
   const [list, setList] = useState<BackupEntry[]>([])
@@ -179,7 +182,7 @@ function DataCard({ dataDir }: { dataDir: string | null }) {
         ) : (
           <ul className="flex flex-col divide-y divide-slate-100">
             {list.map((b) => {
-              const kind = b.name.split('-')[1] === 'before' ? 'before-restore' : b.name.split('-')[1]
+              const kind = Object.keys(KIND).find((k) => b.name.startsWith(`studyon-${k}-`)) ?? '기타'
               return (
                 <li key={b.name} className="group flex items-center gap-3 py-2 text-sm">
                   <span className="w-36 whitespace-nowrap text-slate-700">{new Date(b.modified_ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
@@ -201,6 +204,50 @@ function DataCard({ dataDir }: { dataDir: string | null }) {
               )
             })}
           </ul>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function UpdateCard() {
+  const [version, setVersion] = useState('')
+  const [enabled, setEnabled] = useState(false)
+  const auto = useData(async () => (await getSetting('update.auto')) !== '0', [], true)
+  const [checking, setChecking] = useState(false)
+  useEffect(() => {
+    currentVersion().then(setVersion)
+    updaterEnabled().then(setEnabled)
+    const on = (e: Event) => {
+      setChecking(false)
+      toast((e as CustomEvent<string>).detail)
+    }
+    window.addEventListener('studyon:update-result', on)
+    return () => window.removeEventListener('studyon:update-result', on)
+  }, [])
+  return (
+    <Card title="업데이트">
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <span className="text-slate-600">지금 버전 <b className="text-slate-900">{version}</b></span>
+        {enabled ? (
+          <>
+            <Button
+              variant="secondary"
+              disabled={checking}
+              onClick={() => {
+                setChecking(true)
+                window.dispatchEvent(new Event(CHECK_UPDATE))
+              }}
+            >
+              {checking ? '확인 중…' : '업데이트 확인'}
+            </Button>
+            <label className="flex items-center gap-1.5 text-slate-600">
+              <input type="checkbox" className="accent-indigo-600" checked={auto} onChange={(e) => setSetting('update.auto', e.target.checked ? '1' : '0')} />
+              앱을 켤 때 자동으로 확인
+            </label>
+          </>
+        ) : (
+          <span className="text-xs text-slate-400">이 빌드에는 자동 업데이트가 꺼져 있어요 (개발용 실행이거나 v0.4.0 이전 버전).</span>
         )}
       </div>
     </Card>

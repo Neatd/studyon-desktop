@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import clsx from './components/clsx'
 import { Toaster } from './components/toast'
 import { ConfirmHost } from './components/Modal'
+import { UpdateNotice } from './components/UpdateNotice'
 import { START_STUDY } from './lib/studyBus'
 import { HomePage } from './pages/HomePage'
 import { StudyPage } from './pages/StudyPage'
@@ -91,6 +92,7 @@ export default function App() {
       </main>
       <Toaster />
       <ConfirmHost />
+      <UpdateNotice />
     </div>
   )
 }

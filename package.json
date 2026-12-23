@@ -1,7 +1,7 @@
 {
   "name": "studyon-desktop",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,8 +12,9 @@
     "postinstall": "node scripts/setup-assets.mjs",
     "tauri": "tauri",
     "app": "tauri dev",
-    "release": "tauri build --config src-tauri/tauri.llm.conf.json",
-    "llama": "bash scripts/build-llama.sh"
+    "release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "llama": "bash scripts/build-llama.sh",
+    "updater:key": "node scripts/set-updater-key.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",
@@ -21,7 +22,9 @@
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-sql": "^2.7.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

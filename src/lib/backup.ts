@@ -58,7 +58,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
   return call('backup_list')
 }
 
-export async function saveBackup(kind: 'auto' | 'manual' | 'before-restore'): Promise<string> {
+export async function saveBackup(kind: 'auto' | 'manual' | 'before-restore' | 'before-update'): Promise<string> {
   const name = backupName(kind, new Date())
   const content = JSON.stringify(await snapshot())
   if (!isTauri) memory.set(name, { content, at: Date.now() })
