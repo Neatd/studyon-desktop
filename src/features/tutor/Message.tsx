@@ -12,7 +12,7 @@ export function UserBubble({ text }: { text: string }) {
   )
 }
 
-export function AssistantBubble({ text, sources, streaming }: { text: string; sources: Source[]; streaming?: boolean }) {
+export function AssistantBubble({ text, sources, streaming, onCards, onWrong }: { text: string; sources: Source[]; streaming?: boolean; onCards?: () => void; onWrong?: () => void }) {
   const [open, setOpen] = useState<number | null>(null)
   const cited = citedNumbers(text)
   return (
@@ -21,6 +21,20 @@ export function AssistantBubble({ text, sources, streaming }: { text: string; so
         {text ? <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown> : <span className="text-slate-400">생각하는 중…</span>}
         {streaming && text && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-slate-400 align-middle" />}
       </div>
+      {!streaming && (onCards || onWrong) && (
+        <div className="-mt-1 flex gap-1">
+          {onCards && (
+            <button type="button" className="rounded-md px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700" onClick={onCards}>
+              카드 만들기
+            </button>
+          )}
+          {onWrong && (
+            <button type="button" className="rounded-md px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700" onClick={onWrong}>
+              오답 노트에 저장
+            </button>
+          )}
+        </div>
+      )}
       {sources.length > 0 && (
         <div className="max-w-[92%]">
           <div className="flex flex-wrap gap-1.5">

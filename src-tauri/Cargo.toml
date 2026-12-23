@@ -1,6 +1,6 @@
 [package]
 name = "studyon-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "StudyOn - 오프라인 개인 학습 도우미"
 authors = ["Park Seyeon"]
 edition = "2024"

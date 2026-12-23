@@ -308,3 +308,120 @@ export async function addMessage(threadId: number, role: 'user' | 'assistant', c
   await db.execute("UPDATE chat_threads SET updated_at = datetime('now', 'localtime') WHERE id = $1", [threadId])
   changed()
 }
+
+// ── 복습: 플래시카드 ─────────────────────────────
+export interface CardRow {
+  id: number
+  subject_id: number | null
+  front: string
+  back: string
+  source: string
+  due: string
+  interval_days: number
+  ease: number
+  reps: number
+  lapses: number
+  suspended: number
+  created_at: string
+}
+export async function listCards(): Promise<CardRow[]> {
+  const db = await sql()
+  return db.select<CardRow>('SELECT * FROM cards ORDER BY id DESC')
+}
+/** 오늘(포함) 이전이 기한인 카드. 오래 밀린 것부터 */
+export async function listDueCards(todayKey: string, subjectId?: number | null): Promise<CardRow[]> {
+  const db = await sql()
+  if (subjectId) {
+    return db.select<CardRow>('SELECT * FROM cards WHERE suspended = 0 AND due <= $1 AND subject_id = $2 ORDER BY due, id', [todayKey, subjectId])
+  }
+  return db.select<CardRow>('SELECT * FROM cards WHERE suspended = 0 AND due <= $1 ORDER BY due, id', [todayKey])
+}
+export async function countDueCards(todayKey: string): Promise<number> {
+  const db = await sql()
+  const r = await db.select<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE suspended = 0 AND due <= $1', [todayKey])
+  return r[0]?.n ?? 0
+}
+export async function addCards(items: { subject_id: number | null; front: string; back: string; source: string }[], todayKey: string): Promise<number | undefined> {
+  const db = await sql()
+  let last: number | undefined
+  for (const c of items) {
+    const r = await db.execute('INSERT INTO cards (subject_id, front, back, source, due) VALUES ($1, $2, $3, $4, $5)', [c.subject_id, c.front, c.back, c.source, todayKey])
+    last = r.lastInsertId
+  }
+  changed()
+  return last
+}
+export async function updateCard(id: number, c: { subject_id: number | null; front: string; back: string; suspended: number }) {
+  const db = await sql()
+  await db.execute('UPDATE cards SET subject_id = $1, front = $2, back = $3, suspended = $4 WHERE id = $5', [c.subject_id, c.front, c.back, c.suspended, id])
+  changed()
+}
+export async function saveCardReview(id: number, s: { due: string; interval_days: number; ease: number; reps: number; lapses: number }, rating: number) {
+  const db = await sql()
+  await db.execute('UPDATE cards SET due = $1, interval_days = $2, ease = $3, reps = $4, lapses = $5 WHERE id = $6', [s.due, s.interval_days, s.ease, s.reps, s.lapses, id])
+  await db.execute('INSERT INTO card_reviews (card_id, rating) VALUES ($1, $2)', [id, rating])
+  changed()
+}
+export async function deleteCard(id: number) {
+  const db = await sql()
+  await db.execute('UPDATE wrong_notes SET card_id = NULL WHERE card_id = $1', [id])
+  await db.execute('DELETE FROM card_reviews WHERE card_id = $1', [id])
+  await db.execute('DELETE FROM cards WHERE id = $1', [id])
+  changed()
+}
+/** 날짜별 복습 수 (기록용) */
+export async function reviewCountsByDay(fromKey: string, toKey: string): Promise<Map<string, number>> {
+  const db = await sql()
+  const rows = await db.select<{ d: string; n: number }>(
+    'SELECT substr(reviewed_at, 1, 10) AS d, COUNT(*) AS n FROM card_reviews WHERE reviewed_at >= $1 AND reviewed_at < $2 GROUP BY d',
+    [fromKey, toKey],
+  )
+  return new Map(rows.map((r) => [r.d, r.n]))
+}
+
+// ── 복습: 오답 노트 ─────────────────────────────
+export interface WrongNote {
+  id: number
+  subject_id: number | null
+  question: string
+  my_answer: string
+  correct_answer: string
+  explanation: string
+  reason: string
+  source: string
+  mastered: number
+  card_id: number | null
+  created_at: string
+}
+export type WrongNoteInput = Pick<WrongNote, 'subject_id' | 'question' | 'my_answer' | 'correct_answer' | 'explanation' | 'reason' | 'source'>
+export async function listWrongNotes(): Promise<WrongNote[]> {
+  const db = await sql()
+  return db.select<WrongNote>('SELECT * FROM wrong_notes ORDER BY mastered, id DESC')
+}
+export async function addWrongNote(n: WrongNoteInput): Promise<number | undefined> {
+  const db = await sql()
+  const r = await db.execute(
+    'INSERT INTO wrong_notes (subject_id, question, my_answer, correct_answer, explanation, reason, source) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [n.subject_id, n.question, n.my_answer, n.correct_answer, n.explanation, n.reason, n.source],
+  )
+  changed()
+  return r.lastInsertId
+}
+export async function updateWrongNote(id: number, n: WrongNoteInput & { mastered: number }) {
+  const db = await sql()
+  await db.execute(
+    'UPDATE wrong_notes SET subject_id = $1, question = $2, my_answer = $3, correct_answer = $4, explanation = $5, reason = $6, source = $7, mastered = $8 WHERE id = $9',
+    [n.subject_id, n.question, n.my_answer, n.correct_answer, n.explanation, n.reason, n.source, n.mastered, id],
+  )
+  changed()
+}
+export async function linkWrongNoteCard(id: number, cardId: number) {
+  const db = await sql()
+  await db.execute('UPDATE wrong_notes SET card_id = $1 WHERE id = $2', [cardId, id])
+  changed()
+}
+export async function deleteWrongNote(id: number) {
+  const db = await sql()
+  await db.execute('DELETE FROM wrong_notes WHERE id = $1', [id])
+  changed()
+}

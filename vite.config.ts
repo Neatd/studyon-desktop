@@ -9,6 +9,8 @@ const host = process.env.TAURI_DEV_HOST
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
+  // 데스크톱 앱이라 한 번에 읽어도 괜찮다
+  build: { chunkSizeWarningLimit: 2000 },
   server: {
     port: 1420,
     strictPort: true,

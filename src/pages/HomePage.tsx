@@ -2,7 +2,7 @@ import type { PageKey } from '../App'
 import { Bar, Button, Card, Dot, Empty, Stat } from '../components/ui'
 import { PageHeader } from '../components/PageHeader'
 import { useData, useNow } from '../lib/hooks'
-import { listExams, listSessions, listSubjects, listTasks, setTaskDone } from '../lib/repo'
+import { countDueCards, listExams, listSessions, listSubjects, listTasks, setTaskDone } from '../lib/repo'
 import { averagePosture, secondsBySubject } from '../lib/stats'
 import { addDays, daysUntil, ddayLabel, formatDateKo, formatDuration, startOfWeek, toDateKey } from '../lib/time'
 
@@ -17,6 +17,7 @@ export function HomePage({ go }: { go: (p: PageKey) => void }) {
   const subjects = useData(() => listSubjects(), [], [])
   const tasks = useData(() => listTasks(today, tomorrow), [today], [])
   const week = useData(() => listSessions(weekStart, weekEnd), [weekStart], [])
+  const dueCards = useData(() => countDueCards(today), [today], 0)
 
   const upcoming = exams.find((e) => daysUntil(e.date, now) >= 0)
   const todaySec = week.filter((s) => s.started_at.startsWith(today)).reduce((a, s) => a + s.focus_sec, 0)
@@ -47,6 +48,17 @@ export function HomePage({ go }: { go: (p: PageKey) => void }) {
           <Stat label="이번 주 자세 점수" value={posture === null ? '—' : `${posture}점`} sub={posture === null ? '자세 교정을 켜고 공부하면 기록돼요' : '공부 시간 가중 평균'} />
         </Card>
       </div>
+
+      {dueCards > 0 && (
+        <div className="mt-4 flex items-center justify-between rounded-2xl border border-indigo-100 bg-indigo-50 px-5 py-3">
+          <span className="text-sm text-indigo-900">
+            오늘 복습할 카드가 <b>{dueCards}장</b> 있어요.
+          </span>
+          <Button variant="secondary" onClick={() => go('review')}>
+            복습하기
+          </Button>
+        </div>
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-4">
         <Card title="오늘 할 일" action={<span className="text-xs text-slate-500">{doneCount}/{tasks.length} 완료</span>}>

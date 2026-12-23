@@ -20,6 +20,10 @@ import {
   type MessageRow,
 } from '../lib/repo'
 import { buildIndex, search, type SearchIndex } from '../lib/retrieval'
+import { listSubjects } from '../lib/repo'
+import { ASK_TUTOR } from '../lib/tutorBus'
+import { CardCandidates } from '../features/review/CardCandidates'
+import { WrongNoteEditor } from '../features/review/WrongNoteEditor'
 
 export function TutorPage() {
   const [running, setRunning] = useState(false)
@@ -34,6 +38,19 @@ export function TutorPage() {
   const [error, setError] = useState<string | null>(null)
   const index = useRef<{ key: string; index: SearchIndex } | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const subjects = useData(() => listSubjects(), [], [])
+  const [cardsFrom, setCardsFrom] = useState<{ text: string; source: string } | null>(null)
+  const [wrongFrom, setWrongFrom] = useState<{ question: string; answer: string } | null>(null)
+
+  // 오답 노트 등에서 넘어온 질문
+  useEffect(() => {
+    const on = (e: Event) => {
+      setThreadId(null)
+      setInput((e as CustomEvent<string>).detail)
+    }
+    window.addEventListener(ASK_TUTOR, on)
+    return () => window.removeEventListener(ASK_TUTOR, on)
+  }, [])
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' })
@@ -135,11 +152,17 @@ export function TutorPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                {messages.map((m) =>
+                {messages.map((m, i) =>
                   m.role === 'user' ? (
                     <UserBubble key={m.id} text={m.content} />
                   ) : (
-                    <AssistantBubble key={m.id} text={m.content} sources={safeSources(m.sources)} />
+                    <AssistantBubble
+                      key={m.id}
+                      text={m.content}
+                      sources={safeSources(m.sources)}
+                      onCards={() => setCardsFrom({ text: m.content, source: `튜터: ${threads.find((t) => t.id === m.thread_id)?.title ?? ''}` })}
+                      onWrong={() => setWrongFrom({ question: messages[i - 1]?.role === 'user' ? messages[i - 1].content : '', answer: m.content })}
+                    />
                   ),
                 )}
                 {streaming && (
@@ -196,6 +219,15 @@ export function TutorPage() {
 
         <DocsPanel docs={docs} scope={scope} setScope={setScope} />
       </div>
+
+      {cardsFrom && <CardCandidates text={cardsFrom.text} source={cardsFrom.source} subjects={subjects} llmRunning={running} onClose={() => setCardsFrom(null)} />}
+      {wrongFrom && (
+        <WrongNoteEditor
+          initial={{ question: wrongFrom.question, explanation: wrongFrom.answer, source: '튜터' }}
+          subjects={subjects}
+          onClose={() => setWrongFrom(null)}
+        />
+      )}
     </>
   )
 }

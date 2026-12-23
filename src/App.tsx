@@ -8,15 +8,19 @@ import { StudyPage } from './pages/StudyPage'
 import { PlannerPage } from './pages/PlannerPage'
 import { RecordsPage } from './pages/RecordsPage'
 import { TutorPage } from './pages/TutorPage'
+import { ReviewPage } from './pages/ReviewPage'
+import { ASK_TUTOR } from './lib/tutorBus'
+import { runAutoBackup } from './lib/backup'
 import { SettingsPage } from './pages/SettingsPage'
 import { isTauri } from './lib/sqlite'
 
-export type PageKey = 'home' | 'study' | 'planner' | 'records' | 'tutor' | 'settings'
+export type PageKey = 'home' | 'study' | 'planner' | 'review' | 'records' | 'tutor' | 'settings'
 
 const MENU: { key: PageKey; label: string; icon: string }[] = [
   { key: 'home', label: '홈', icon: 'M3 10.5 12 3l9 7.5V21H3z' },
   { key: 'study', label: '공부하기', icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0' },
   { key: 'planner', label: '플래너', icon: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4' },
+  { key: 'review', label: '복습', icon: 'M4 6h11v13H4zM8 3h12v13' },
   { key: 'records', label: '기록', icon: 'M5 20V10M12 20V4M19 20v-7' },
   { key: 'tutor', label: '튜터', icon: 'M4 5h16v11H8l-4 4z' },
   { key: 'settings', label: '설정', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' },
@@ -28,8 +32,18 @@ export default function App() {
   // 플래너에서 "공부 시작"을 누르면 공부하기 화면으로
   useEffect(() => {
     const go = () => setPage('study')
+    const tutor = () => setPage('tutor')
     window.addEventListener(START_STUDY, go)
-    return () => window.removeEventListener(START_STUDY, go)
+    window.addEventListener(ASK_TUTOR, tutor)
+    return () => {
+      window.removeEventListener(START_STUDY, go)
+      window.removeEventListener(ASK_TUTOR, tutor)
+    }
+  }, [])
+
+  // 일주일에 한 번 자동 백업 (앱을 켤 때 확인)
+  useEffect(() => {
+    runAutoBackup().catch((e) => console.warn('자동 백업 실패', e))
   }, [])
 
   return (
@@ -69,6 +83,7 @@ export default function App() {
           <div hidden={page !== 'home'}><HomePage go={setPage} /></div>
           <div hidden={page !== 'study'}><StudyPage /></div>
           <div hidden={page !== 'planner'}><PlannerPage /></div>
+          <div hidden={page !== 'review'}><ReviewPage /></div>
           <div hidden={page !== 'records'}><RecordsPage /></div>
           <div hidden={page !== 'tutor'}><TutorPage /></div>
           <div hidden={page !== 'settings'}><SettingsPage /></div>

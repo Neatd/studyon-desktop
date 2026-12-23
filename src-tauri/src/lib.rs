@@ -1,3 +1,4 @@
+mod backup;
 mod llm;
 
 use tauri::{Manager, RunEvent};
@@ -18,6 +19,12 @@ fn migrations() -> Vec<Migration> {
             version: 2,
             description: "planner_tutor",
             sql: include_str!("../migrations/002_planner_tutor.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 3,
+            description: "review",
+            sql: include_str!("../migrations/003_review.sql"),
             kind: MigrationKind::Up,
         },
     ]
@@ -44,6 +51,13 @@ pub fn run() {
             llm::llm_stop,
             llm::llm_chat,
             llm::llm_cancel_chat,
+            backup::backup_location,
+            backup::backup_list,
+            backup::backup_save,
+            backup::backup_read,
+            backup::backup_delete,
+            backup::export_write,
+            backup::import_read,
         ])
         .build(tauri::generate_context!())
         .expect("StudyOn 실행 중 오류가 발생했습니다")

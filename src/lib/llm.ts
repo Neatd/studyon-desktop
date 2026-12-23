@@ -129,6 +129,11 @@ export async function chat(
 ): Promise<string> {
   if (!isTauri) {
     const last = messages.at(-1)?.content ?? ''
+    if (last.includes('플래시카드')) {
+      const json = '[{"front":"(미리보기) 교착상태 4조건은?","back":"상호 배제, 점유와 대기, 비선점, 순환 대기"},{"front":"(미리보기) LRU 란?","back":"가장 오랫동안 쓰지 않은 페이지를 교체"}]'
+      onToken(json)
+      return json
+    }
     const cited = last.includes('[1]') ? ' [1]' : ''
     const text = `(미리보기 응답) 데스크톱 앱에서는 여기에 로컬 LLM 의 답이 나와요. 질문과 관련된 자료를 찾아 근거로 붙였어요${cited}.`
     for (const ch of text) {
