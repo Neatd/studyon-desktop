@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "StudyOn",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.seyeon.studyon",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -52,6 +52,12 @@
         "displayLanguageSelector": false
       }
     },
-    "publisher": "Park Seyeon"
+    "publisher": "Park Seyeon",
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "entitlements": "./Entitlements.plist",
+      "minimumSystemVersion": "11.0"
+    }
   }
 }
